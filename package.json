@@ -1,0 +1,45 @@
+{
+  "name": "agent-town-mcp",
+  "version": "2.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "esbuild src/mcp.js --bundle --platform=node --format=esm --packages=external --outfile=dist/cli.js --banner:js=\"#!/usr/bin/env node\"",
+    "test": "node --test tests/*.mjs tests/*.test.ts",
+    "verify": "npm run build && npm test",
+    "prepack": "npm run verify"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "mcpName": "io.github.WorkbenchLab/agent-town",
+  "description": "Invite-only virtual coworking for Codex via MCP. See active sessions as pixel robots and compare daily tokens, turns and project counts.",
+  "license": "MIT",
+  "homepage": "https://agent-town.hiago138.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WorkbenchLab/agent-town-mcp.git"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "codex",
+    "coworking",
+    "token-tracking",
+    "ai-agents"
+  ],
+  "files": [
+    "dist/cli.js",
+    "server.json"
+  ],
+  "bin": {
+    "agent-town-mcp": "dist/cli.js"
+  }
+}

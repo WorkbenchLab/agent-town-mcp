@@ -1,0 +1,7 @@
+export const project = 'my-casual-play-agent-town'
+export const front = 'https://' + project + '.pages.dev'
+export const site = 'https://agent-town.hiago138.workers.dev'
+export const roomSocket = site.replace('https:', 'wss:') + '/room'
+export const accountDir = ['.config', 'agent-town']
+export const localAddress = '127.0.0.1'
+export const localOrigin = (port: number) => 'http://' + localAddress + ':' + port
