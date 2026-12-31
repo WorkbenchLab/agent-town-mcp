@@ -11,6 +11,7 @@ import { client } from './client.js'
 import { usageReader } from './usage.ts'
 import { summarize } from './cloud/metrics.ts'
 import { command, mode } from './command.ts'
+import { pacer } from './pace.ts'
 process.env.TZ = 'America/Sao_Paulo'
 const root = join(homedir(), ...accountDir),
   file = join(root, 'agent-town-session.json')
@@ -20,7 +21,7 @@ let identity,
   room,
   login,
   running,
-  lastSync,
+  pace,
   paused = false
 function save(data) {
   mkdirSync(root, { recursive: true, mode: 0o700 })
@@ -39,6 +40,7 @@ function use(data) {
   room?.close()
   identity = data
   room = data ? client(data.session) : null
+  pace = data ? pacer(root, data.session) : null
 }
 use(load())
 async function send(body = {}) {
@@ -57,10 +59,10 @@ function summary(s) {
     progress: s.progress,
     activity: s.scoreboard,
     sharing: identity.share,
-    lastSync,
+    lastSync: pace?.lastSync,
   }
 }
-async function publish() {
+async function publish(automatic) {
   if (!identity?.share || paused) throw Error('Sincronização pausada. Ative com town_sync.')
   const user = identity
   const usage = await read()
@@ -74,6 +76,7 @@ async function publish() {
   )
     throw Error('Leitura interrompida.')
   const data = summarize(usage)
+  if (automatic && !pace.changed(data)) return { ...data, updated: false }
   const r = await fetch(site + '/metrics', {
     method: 'POST',
     redirect: 'error',
@@ -82,11 +85,11 @@ async function publish() {
     signal: AbortSignal.timeout(15000),
   })
   if (!r.ok && r.status !== 429) throw Error('Publicação recusada.')
-  if (r.ok) lastSync = data.asOf
+  if (r.ok && user === identity) pace.sent(data)
   return { ...data, updated: r.status === 200 }
 }
-function sync() {
-  return (running ??= publish().finally(() => (running = null)))
+function sync(automatic = false) {
+  return (running ??= publish(automatic).finally(() => (running = null)))
 }
 async function tick() {
   {
@@ -97,12 +100,12 @@ async function tick() {
   if (!identity || paused) return
   if (!room.state || (room.state.progress?.deadline && room.state.progress.deadline <= Date.now()))
     await send()
-  if (identity.share) await sync()
+  if (identity.share && pace.claim()) await sync(true)
 }
 const server = new McpServer({
   name: 'agent-town-mcp',
   title: 'Agent Town',
-  version: '2.1.0',
+  version: '2.1.1',
   websiteUrl: site,
 })
 function tool(name, description, inputSchema, fn) {
@@ -180,7 +183,7 @@ tool(
     return enabled ? sync() : { sharing: false }
   },
 )
-tool('publish', 'Atualiza o saldo diário sem somá-lo novamente.', {}, sync)
+tool('publish', 'Atualiza o saldo diário sem somá-lo novamente.', {}, () => sync())
 tool(
   'rank',
   'Compare daily Codex tokens, turns or project counts in the room, or XP of online players.',
