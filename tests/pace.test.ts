@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { pacer } from '../src/pace.ts'
+import { pacer, retrier } from '../src/pace.ts'
 import { syncEvery } from '../src/cloud/config.ts'
 
 const start = Date.parse('2026-12-30T15:00:00Z')
@@ -62,4 +62,33 @@ test('registro local corrompido não impede o envio', (t) => {
   writeFileSync(join(dir, readdirSync(dir)[0]), '{')
   assert.equal(p.lastSync, undefined)
   assert.ok(p.changed({ asOf: start }))
+})
+test('falhas espaçam as tentativas até o intervalo de envio e um sucesso zera a espera', () => {
+  let now = start
+  const retry = retrier(() => now)
+  let tries = 0
+  for (; now < start + 3600000; now += 15000)
+    if (retry.ready()) {
+      tries++
+      retry.fail('Sala cheia')
+    }
+  assert.ok(tries <= 17, 'sem espera seriam 240 tentativas por hora')
+  retry.ok()
+  assert.ok(retry.ready())
+  retry.fail('Falha de conexão.')
+  now += 15000
+  assert.ok(retry.ready())
+})
+test('sessão vencida para as tentativas, mas a queda da conexão não', () => {
+  let now = start
+  for (const [message, back] of [
+    ['Sessão expirada. Entre novamente.', false],
+    ['Sessão inválida ou expirada.', false],
+    ['Sessão encerrada.', true],
+  ] as const) {
+    const retry = retrier(() => now)
+    retry.fail(message)
+    now += 86400000
+    assert.equal(retry.ready(), back)
+  }
 })

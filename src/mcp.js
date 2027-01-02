@@ -5,13 +5,13 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, mkdirSync, renameSync, writeFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { accountDir, site } from './cloud/config.ts'
+import { accountDir, paceHeader, site } from './cloud/config.ts'
 import { beginLogin } from './login.js'
 import { client } from './client.js'
 import { usageReader } from './usage.ts'
 import { summarize } from './cloud/metrics.ts'
 import { command, mode } from './command.ts'
-import { pacer } from './pace.ts'
+import { pacer, retrier } from './pace.ts'
 process.env.TZ = 'America/Sao_Paulo'
 const root = join(homedir(), ...accountDir),
   file = join(root, 'agent-town-session.json')
@@ -22,6 +22,7 @@ let identity,
   login,
   running,
   pace,
+  retry,
   paused = false
 function save(data) {
   mkdirSync(root, { recursive: true, mode: 0o700 })
@@ -41,11 +42,14 @@ function use(data) {
   identity = data
   room = data ? client(data.session) : null
   pace = data ? pacer(root, data.session) : null
+  retry = retrier()
 }
 use(load())
 async function send(body = {}) {
   if (!room || paused) throw Error('Use town_login para entrar.')
+  const attempt = retry
   const s = await room.send(body)
+  attempt.ok()
   if (s.invite && identity.invite !== s.invite) {
     identity.invite = s.invite
     save(identity)
@@ -80,7 +84,11 @@ async function publish(automatic) {
   const r = await fetch(site + '/metrics', {
     method: 'POST',
     redirect: 'error',
-    headers: { Authorization: 'Bearer ' + user.session, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: 'Bearer ' + user.session,
+      'Content-Type': 'application/json',
+      [paceHeader]: '1',
+    },
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(15000),
   })
@@ -98,8 +106,19 @@ async function tick() {
     else if (identity) identity.share = data.share
   }
   if (!identity || paused) return
-  if (!room.state || (room.state.progress?.deadline && room.state.progress.deadline <= Date.now()))
-    await send()
+  if (
+    !room.state ||
+    (room.state.progress?.deadline && room.state.progress.deadline <= Date.now())
+  ) {
+    const attempt = retry
+    if (!attempt.ready()) return
+    try {
+      await send()
+    } catch (e) {
+      attempt.fail(e.message)
+      throw e
+    }
+  }
   if (identity.share && pace.claim()) await sync(true)
 }
 const server = new McpServer({

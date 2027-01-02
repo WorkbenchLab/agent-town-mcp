@@ -7,6 +7,26 @@ import { dayOf } from './cloud/metrics.ts'
 const prefix = 'agent-town-sync-'
 type Reading = { asOf: number }
 
+// Espaça as tentativas automáticas quando a sala recusa ou não responde.
+export function retrier(now = Date.now) {
+  let wait = 0,
+    next = 0
+  return {
+    ready: () => now() >= next,
+    ok() {
+      wait = next = 0
+    },
+    fail(message: string) {
+      // Uma sessão vencida só volta com outro login, que cria um controle novo.
+      if (/^Sessão (expirada|inválida)/.test(message)) next = Infinity
+      else {
+        wait = Math.min(wait * 2 || 15000, syncEvery)
+        next = now() + wait
+      }
+    },
+  }
+}
+
 // Cada sessão do Codex abre um conector. Os arquivos em `dir` fazem todos dividirem um envio só.
 export function pacer(dir: string, session: string, now = Date.now) {
   const id = prefix + createHash('sha256').update(session).digest('hex').slice(0, 12)
