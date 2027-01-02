@@ -9,7 +9,7 @@ Work alongside friends in a pixel-art coworking room. Each participant has a des
 You need Node.js 22.18+ with npm, Codex CLI, GitHub and a private invitation from the host. The demo runs without an account. This is a local stdio server for the hosted room, with no standalone backend included.
 
 ```sh
-codex mcp add agent-town -- npx --yes agent-town-mcp@2.1.0
+codex mcp add agent-town -- npx --yes agent-town-mcp@2.1.1
 ```
 
 1. Start a fresh Codex session. Ask it to call `town_login` with your private invitation URL. Keep this link out of public logs and issues.
@@ -19,7 +19,7 @@ codex mcp add agent-town -- npx --yes agent-town-mcp@2.1.0
 
 ## Privacy and limits
 
-The session is stored under ~/.config/agent-town. Presence and interactions go to the hosted service. With sharing enabled the connector reads local Codex JSONL sessions, including archived sessions, and inspects Git metadata for attribution. It sends a daily snapshot about every 15 seconds while running. Fields are timestamp, tokens, turns, project count, active count and activity categories. Prompts, code, paths, remote URLs and repository names are excluded from this payload. Explicit chat messages are shared separately. Other people with the link can watch. Pausing does not erase stored totals.
+The session is stored under ~/.config/agent-town. Presence and interactions go to the hosted service. With sharing enabled the connector reads local Codex JSONL sessions, including archived sessions, and inspects Git metadata for attribution. While running, it sends a daily snapshot only when something changed, at most every five minutes per computer, no matter how many Codex sessions are open. Failed connections are retried with growing waits of up to five minutes, and an expired session stops retrying until you log in again. Fields are timestamp, tokens, turns, project count, active count and activity categories. Prompts, code, paths, remote URLs and repository names are excluded from this payload. Explicit chat messages are shared separately. Other people with the link can watch. Pausing does not erase stored totals.
 
 The day follows São Paulo time. Totals include cached input. Project attribution is an estimate. Tokens measure usage, not quality or billing. Use a single machine per account. A robot represents a recent session, not necessarily an individual subagent.
 
